@@ -12,6 +12,7 @@ import { connectDB } from "./config/db.js";
 import shopRoutes from "./routes/shopRoutes.js";
 import documentRoutes from "./routes/documentRoutes.js";
 import orderRoutes from "./routes/orderRoutes.js";
+import adminRoutes from "./routes/adminRoutes.js";
 
 const app = express();
 
@@ -61,6 +62,7 @@ app.use("/api/shops", shopRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/orders", orderRoutes);
 app.use("/api/auth", authRoutes);
+app.use("/api/admin", adminRoutes);
 
 
 // Handle unknown routes
@@ -86,11 +88,29 @@ app.use((error, req, res, next) => {
 });
 
 // Start server after database connection
-const startServer = async () => {
+let httpServer;
+
+const wait = (milliseconds) =>
+  new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+const connectWithRetry = async (attempt = 1) => {
   try {
     await connectDB();
+  } catch (error) {
+    if (attempt >= 3) throw error;
+    console.error(
+      `Database connection attempt ${attempt} failed. Retrying in 3 seconds...`
+    );
+    await wait(3000);
+    return connectWithRetry(attempt + 1);
+  }
+};
 
-    app.listen(PORT, () => {
+const startServer = async () => {
+  try {
+    await connectWithRetry();
+
+    httpServer = app.listen(PORT, () => {
       console.log("--------------------------------");
       console.log("PrintNear backend started");
       console.log(`Server: http://localhost:${PORT}`);
@@ -102,9 +122,24 @@ const startServer = async () => {
       "Unable to start PrintNear backend:",
       error.message
     );
-
-    process.exit(1);
+    process.exitCode = 1;
   }
 };
 
 startServer();
+
+const shutdown = (signal) => {
+  console.log(`Stopping PrintNear backend (${signal})...`);
+  if (!httpServer) {
+    void mongoose.disconnect();
+    return;
+  }
+  httpServer.close(() => {
+    void mongoose.disconnect().finally(() => {
+      process.exit(0);
+    });
+  });
+};
+
+process.once("SIGINT", () => shutdown("SIGINT"));
+process.once("SIGTERM", () => shutdown("SIGTERM"));

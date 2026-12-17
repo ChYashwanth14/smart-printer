@@ -9,6 +9,7 @@ import {
 
 import ShopPage from "./pages/Customer/ShopPage";
 import UploadPage from "./pages/Customer/UploadPage";
+import AdminPortal from "./pages/Admin/AdminPortal";
 
 function App() {
   return (
@@ -16,6 +17,8 @@ function App() {
       <Routes>
   <Route path="/owner/login" element={<OwnerPortal />} />
   <Route path="/owner/dashboard" element={<OwnerPortal />} />
+  <Route path="/admin/login" element={<AdminPortal />} />
+  <Route path="/admin/dashboard" element={<AdminPortal />} />
 
 
         <Route

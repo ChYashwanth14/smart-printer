@@ -1,0 +1,10 @@
+{
+  "name": "smartprinter",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/start-dev.mjs"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

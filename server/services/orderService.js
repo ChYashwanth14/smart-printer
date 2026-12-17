@@ -65,6 +65,8 @@ async function undoFailedUpload(order, docs, attempted) {
   });
 }
 
+export { replay };
+
 export async function submitOrder(shop, files, raw) {
   const input = readSubmission(raw, files.length);
   const key = { shop: shop._id, requestId: input.requestId };
