@@ -30,10 +30,11 @@ const orderSchema = new Schema({
   printedPages: { type: Number, min: 1, default: null },
   sheets: { type: Number, min: 1, default: null },
   orderStatus: {
-    type: String, enum: ["uploading", "new", "printing", "completed", "cleanup_pending"],
+    type: String, enum: ["uploading", "new", "printing", "ready", "completed", "cancelled", "cleanup_pending"],
     default: "uploading",
   },
   paymentStatus: { type: String, enum: ["pending", "received"], default: "pending" },
+  printingAt: Date, readyAt: Date, cancelledAt: Date, paidAt: Date,
   completedAt: { type: Date, default: null },
   expiresAt: { type: Date, default: null },
 }, { timestamps: true });

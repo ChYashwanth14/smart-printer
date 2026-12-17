@@ -1,8 +1,9 @@
+import {queue, change} from "../controllers/ownerQueue.js";
 import {details,download} from "../controllers/ownerFiles.js";
 import express from "express";
 import {rateLimit} from "express-rate-limit";
 import {createSessionMiddleware} from "../config/session.js";
-import {login,logout,getCurrentOwner,orders} from "../controllers/authController.js";
+import {login,logout,getCurrentOwner} from "../controllers/authController.js";
 import {requireShopOwner} from "../middleware/authMiddleware.js";
 
 const router = express.Router();
@@ -26,7 +27,8 @@ const limiter = rateLimit({windowMs:900000,limit:10,standardHeaders:true,legacyH
 router.post("/login",limiter,express.json({limit:"4kb"}),wrap(login));
 router.post("/logout",wrap(logout));
 router.get("/me",wrap(requireShopOwner),getCurrentOwner);
-router.get("/orders",wrap(requireShopOwner),wrap(orders));
+router.get("/orders",wrap(requireShopOwner),wrap(queue));
+router.post("/orders/:orderId/change",wrap(requireShopOwner),express.json({limit:"4kb"}),wrap(change));
 router.get("/orders/:orderId/files",wrap(requireShopOwner),wrap(details));
 router.get("/orders/:orderId/files/:index",wrap(requireShopOwner),wrap(download));
 

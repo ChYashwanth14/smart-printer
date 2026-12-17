@@ -1,7 +1,7 @@
-import OrderFiles from "./OrderFiles.jsx";
-import { useEffect, useState } from "react";
+import Queue from "./Queue.jsx";
+import { useState } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
-import { Printer, RefreshCw } from "lucide-react";
+import { Printer } from "lucide-react";
 
 async function api(path,body) {
   const response = await fetch("/api/auth/"+path,body ? {
@@ -19,34 +19,9 @@ export default function OwnerPortal(){
   const go = useNavigate();
   const {pathname} = useLocation();
   const login = pathname.endsWith("/login");
-  const [owner,setOwner] = useState(null);
-  const [items,setItems] = useState(null);
   const [error,setError] = useState("");
   const [busy,setBusy] = useState(false);
-  const [refresh,reload] = useState(0);
   const [show,setShow] = useState(false);
-
-  useEffect(()=>{
-    let live=true;
-    setError(""); setItems(null); setOwner(null);
-    async function load(){
-      try {
-        const user = await api("me");
-        if(!live) return;
-        setOwner(user);
-        const data = await api("orders");
-        if(live) setItems(data.items);
-      } catch(e){
-        if(!live) return;
-        if(e.status===401){
-          setOwner(null);
-          if(!login) go("/owner/login",{replace:true});
-        } else setError(e.message);
-      }
-    }
-    if(!login) load();
-    return ()=>{live=false;};
-  },[go,login,refresh]);
 
   async function submit(event){
     event.preventDefault();
@@ -55,7 +30,7 @@ export default function OwnerPortal(){
     try {
       const body=login ? Object.fromEntries(new FormData(event.currentTarget)) : {};
       await api(login?"login":"logout",body);
-      setOwner(null); setItems(null);
+      setShow(false);
       go(login?"/owner/dashboard":"/owner/login",{replace:true});
     } catch(e){ setError(e.message); }
     finally {setBusy(false);}
@@ -77,27 +52,7 @@ export default function OwnerPortal(){
         <label className="block text-sm font-medium">Password<input className={input} type={show?"text":"password"} name="password" autoComplete="current-password" required maxLength={128}/></label>
         <label className="flex gap-2 text-sm"><input type="checkbox" checked={show} onChange={e=>setShow(e.target.checked)}/>Show password</label>
         <button className={button+" w-full"} disabled={busy}>{busy?"Signing in…":"Sign in"}</button>
-      </form> : <>
-        <p className="text-sm font-semibold text-blue-700">{owner?.shopId}</p>
-        <h1 className="mt-1 text-3xl font-bold">{owner?.shopName || "Shop dashboard"}</h1>
-        <div className="my-6 flex items-center justify-between">
-          <h2 className="font-semibold">Recent orders</h2>
-          <button disabled={busy} className="flex items-center gap-2 text-blue-700" onClick={()=>reload(n=>n+1)}><RefreshCw size={16}/>Refresh</button>
-        </div>
-        {!items && !error && <p>Loading orders…</p>}
-        {items?.length===0 && <p>No orders yet.</p>}
-        {items?.map(o=><article key={o.orderId} className="mb-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-          <div className="flex items-start justify-between gap-3">
-            <h3 className="break-all text-lg font-semibold">{o.customerFolderName || "Untitled order"}</h3>
-            <span className="rounded-full bg-blue-50 px-3 py-1 text-sm font-semibold capitalize text-blue-800">{o.orderStatus}</span>
-          </div>
-          <p className="mt-2 font-mono text-sm">{o.orderId}</p>
-          <p className="mt-3 text-sm text-slate-600">{o.printedPages??"—"} printed pages · {o.sheets??"—"} sheets · Payment {o.paymentStatus}</p>
-          <p className="mt-2 text-xs text-slate-500">{new Date(o.createdAt).toLocaleString("en-IN")}</p>
-          <OrderFiles orderId={o.orderId} />
-
-        </article>)}
-      </>}
+      </form> : <Queue signingOut={busy} />}
     </main>
   </div>;
 }
