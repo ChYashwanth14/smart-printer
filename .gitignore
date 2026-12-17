@@ -1,0 +1,57 @@
+# Dependencies
+node_modules/
+client/node_modules/
+server/node_modules/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Production builds
+dist/
+build/
+.vite/
+
+# Logs
+logs/
+*.log
+npm-debug.log*
+
+# Temporary files
+tmp/
+temp/
+.cache/
+coverage/
+
+# Uploaded customer documents
+uploads/
+documents/
+storage/
+
+# Local test documents
+/test.pdf
+/*.pdf
+/*.doc
+/*.docx
+/*.zip
+
+# Keep application test fixtures
+!server/tests/fixtures/*.pdf
+
+# Operating system files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editor settings
+.vscode/
+.idea/
+
+# Backup files
+*.bak
+*.backup

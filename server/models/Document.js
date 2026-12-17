@@ -1,0 +1,26 @@
+import mongoose from "mongoose";
+
+const documentSchema = new mongoose.Schema({
+  shop: { type: mongoose.Schema.Types.ObjectId, ref: "Shop", required: true, index: true },
+  order: { type: mongoose.Schema.Types.ObjectId, ref: "Order", default: null, index: true },
+  originalName: { type: String, required: true, trim: true },
+  storageKey: { type: String, required: true, unique: true },
+  mimeType: { type: String, required: true },
+  extension: { type: String, required: true, lowercase: true },
+  sizeBytes: { type: Number, required: true, min: 1 },
+  pageCount: { type: Number, default: null, min: 1 },
+  status: {
+    type: String,
+    enum: ["pending", "uploaded", "processing", "ready", "failed", "expired"],
+    default: "pending",
+  },
+  // Legacy standalone uploads still have an expiry. Active orders do not.
+  expiresAt: {
+    type: Date,
+    default: null,
+    required: function () { return !this.order; },
+    index: true,
+  },
+}, { timestamps: true });
+
+export default mongoose.model("Document", documentSchema);
