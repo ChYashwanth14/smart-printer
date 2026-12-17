@@ -1,0 +1,12 @@
+body:has(#pn-preview){overflow:hidden}
+#pn-preview{position:fixed;inset:0;z-index:100;overflow:auto;background:#e2e8f0;color:#102034}
+.pn-pages figure{margin:20px auto;max-width:780px;padding:16px;background:white}
+.pn-pages figcaption{font-size:14px;color:#1445ac}
+.pn-pages canvas{width:100%;height:auto;display:block}
+@media print{
+ body:has(#pn-preview)>*:not(#pn-preview),#pn-preview>*:not(.pn-pages),.pn-pages figcaption{display:none!important}
+ html:has(#pn-preview),body:has(#pn-preview),#pn-preview{margin:0!important;padding:0!important;position:static!important;display:block!important;overflow:visible!important;background:white!important;height:auto!important;width:auto!important}
+ .pn-pages figure{box-sizing:border-box;width:var(--pw);height:calc(var(--ph) - 1mm);max-width:none;margin:0;padding:6mm;break-inside:avoid}
+ .pn-pages figure+figure{break-before:page}
+ .pn-pages canvas{width:100%;height:100%;object-fit:contain}
+}

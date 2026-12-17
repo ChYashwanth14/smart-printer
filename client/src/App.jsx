@@ -1,3 +1,4 @@
+import OwnerPortal from "./pages/Owner/OwnerPortal.jsx";
 
 import {
   BrowserRouter,
@@ -13,6 +14,9 @@ function App() {
   return (
     <BrowserRouter>
       <Routes>
+  <Route path="/owner/login" element={<OwnerPortal />} />
+  <Route path="/owner/dashboard" element={<OwnerPortal />} />
+
 
         <Route
           path="/"

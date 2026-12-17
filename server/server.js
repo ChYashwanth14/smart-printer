@@ -1,3 +1,4 @@
+import authRoutes from "./routes/authRoutes.js";
 import "dotenv/config";
 
 import express from "express";
@@ -59,6 +60,8 @@ app.get("/api/health", (req, res) => {
 app.use("/api/shops", shopRoutes);
 app.use("/api/documents", documentRoutes);
 app.use("/api/orders", orderRoutes);
+app.use("/api/auth", authRoutes);
+
 
 // Handle unknown routes
 app.use((req, res) => {
