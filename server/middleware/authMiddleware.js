@@ -11,5 +11,12 @@ export async function requireShopOwner(req,res,next) {
   if (!shop) return deny();
   req.owner = owner;
   req.shop = shop;
+  if (owner.mustChangePassword && !req.path.endsWith("/password/change")) {
+    res.status(403).json({
+      message: "Change the temporary password before using the owner portal.",
+      code: "PASSWORD_CHANGE_REQUIRED",
+    });
+    return;
+  }
   next();
 }

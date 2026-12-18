@@ -109,18 +109,34 @@ function Preview({file,url,close}){
   </div>,document.body);
 }
 
-function Files({orderId}){
+function Files({orderId,orderStatus}){
   const base="/api/auth/orders/"+encodeURIComponent(orderId)+"/files";
   const [files,setFiles]=useState([]);
   const [error,fail]=useState("");
   const [preview,select]=useState(null);
+  const [busy,setBusy]=useState("");
+  const [actionMessage,setActionMessage]=useState("");
   useEffect(()=>{
     const controller=new AbortController();
     read(base,controller.signal).then(r=>r.json()).then(data=>setFiles(data.files))
       .catch(e=>{if(!controller.signal.aborted) fail(e.message);});
     return ()=>controller.abort();
   },[base]);
+  async function removeFile(file){
+    if(!window.confirm(`Permanently delete "${file.name}" from SmartPrinter storage?`)) return;
+    setBusy(String(file.index));setActionMessage("");
+    try{
+      const response=await fetch(base+"/"+file.index,{method:"DELETE",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({confirm:true})});
+      const data=await response.json().catch(()=>null);
+      if(!response.ok) throw Error(data?.message||"Unable to delete this document.");
+      setActionMessage(data.message||"Document deletion is queued.");
+      const refreshed=await read(base); setFiles(await refreshed.json().then(d=>d.files));
+    }catch(e){setActionMessage(e.message||"Unable to delete this document.");}
+    finally{setBusy("");}
+  }
   return <div className="mt-3 divide-y divide-slate-200 border-t border-slate-200">
+    {actionMessage&&<p role="status" className="py-3 text-sm text-blue-800">{actionMessage}</p>}
     {!files.length && <p className="py-3 text-sm">{error||"Loading documents…"}</p>}
     {files.map(f=><section key={f.index} className="pt-4 pb-2">
       <h4 className="break-all font-semibold">{f.name}</h4>
@@ -132,14 +148,26 @@ function Files({orderId}){
           <span>Open the original to print</span>}
         <a className="text-blue-700 underline" href={base+"/"+f.index} download>Download full original</a>
       </div>}
+      {!f.available && <p className="mt-2 text-sm text-slate-600">
+        {f.deletionState==="deleted"?"Deleted":
+          f.deletionState==="deleting"?"Deletion in progress":
+          f.deletionState==="retry"?"Deletion queued for retry":
+          f.deletionState==="queued"?"Deletion queued":"Unavailable"}
+      </p>}
+      {f.available && ["completed","cancelled"].includes(orderStatus) && <button
+        type="button" disabled={busy===String(f.index)}
+        className="mt-3 text-sm font-semibold text-red-700 disabled:opacity-50"
+        onClick={()=>removeFile(f)}>
+        {busy===String(f.index)?"Deleting…":"Delete document"}
+      </button>}
     </section>)}
     {preview && <Preview file={preview} url={base+"/"+preview.index} close={()=>select(null)}/>}
   </div>;
 }
-export default function OrderFiles({orderId}){
+export default function OrderFiles({orderId,orderStatus}){
   const [open,toggle]=useState(false);
   return <div className="mt-4">
     <button aria-expanded={open} className="font-semibold text-blue-700" onClick={()=>toggle(!open)}>{open?"Hide documents":"View documents"}</button>
-    {open && <Files orderId={orderId}/>}
+    {open && <Files orderId={orderId} orderStatus={orderStatus}/>}
   </div>;
 }

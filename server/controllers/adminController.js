@@ -2,9 +2,11 @@ import mongoose from "mongoose";
 import QRCode from "qrcode";
 import Shop from "../models/Shop.js";
 import ShopOwner from "../models/ShopOwner.js";
+import Administrator from "../models/Administrator.js";
 import Order from "../models/Order.js";
-import { hashPassword } from "../utils/password.js";
+import { hashPassword, verifyPassword } from "../utils/password.js";
 import { generateUniqueShopIdentity } from "../utils/shopIdentity.js";
+import { randomBytes } from "node:crypto";
 
 const publicShop = "-passwordHash -passwordSalt";
 const shopUrl = (slug) =>
@@ -12,6 +14,18 @@ const shopUrl = (slug) =>
 
 function invalid(message, status = 400) {
   return Object.assign(new Error(message), { status, publicMessage: message });
+}
+
+function formatBytes(bytes) {
+  if (!Number.isFinite(bytes) || bytes < 1000) return `${bytes || 0} B`;
+  const units = ["KB", "MB", "GB", "TB"];
+  let value = bytes;
+  let index = -1;
+  do {
+    value /= 1000;
+    index++;
+  } while (value >= 1000 && index < units.length - 1);
+  return `${value.toFixed(index ? 1 : 0)} ${units[index]}`;
 }
 
 export async function dashboard(req, res) {
@@ -80,6 +94,8 @@ export async function listShops(req, res) {
         customerUrl: shopUrl(shop.slug),
         ownerName: owner?.ownerName || null,
         ownerActive: owner?.isActive || false,
+        ownerMustChangePassword: owner?.mustChangePassword || false,
+        registeredAt: shop.createdAt,
       };
     }),
   });
@@ -97,6 +113,9 @@ export async function registerShop(req, res) {
   if (!shopName || shopName.length > 120) throw invalid("Enter a valid shop name.");
   if (!address || address.length > 300) throw invalid("Enter a valid shop address.");
   if (!ownerName || ownerName.length > 100) throw invalid("Enter a valid owner name.");
+  if (ownerPassword.length < 12 || ownerPassword.length > 128) {
+    throw invalid("Owner password must contain 12 to 128 characters.");
+  }
   if (!Number.isSafeInteger(retentionHours) || retentionHours < 1 || retentionHours > 720) {
     throw invalid("Retention hours must be between 1 and 720.");
   }
@@ -163,6 +182,104 @@ export async function setShopStatus(req, res) {
   res.json({
     shopId: shop.shopId,
     isActive: shop.isActive,
+  });
+}
+
+export async function resetOwnerPassword(req,res) {
+  const { shopId } = req.params;
+  const { administratorPassword } = req.body ?? {};
+  if (!/^SHOP-[A-F0-9]{8}$/.test(shopId) ||
+      typeof administratorPassword !== "string" ||
+      !administratorPassword) {
+    throw invalid("Administrator password reauthentication is required.");
+  }
+
+  const administrator = await Administrator.findOne({
+    _id:req.administrator._id,
+    isActive:true,
+  }).select("+passwordHash +passwordSalt");
+  if (!administrator) throw invalid("Please sign in again.", 401);
+  const valid = await verifyPassword(
+    administratorPassword,
+    administrator.passwordHash,
+    administrator.passwordSalt
+  );
+  if (!valid) throw invalid("Administrator password is incorrect.", 401);
+
+  const shop = await Shop.findOne({ shopId });
+  if (!shop) throw invalid("Shop not found.", 404);
+  const owner = await ShopOwner.findOne({ shop:shop._id,shopId }).select("+passwordHash +passwordSalt");
+  if (!owner) throw invalid("Shop owner account not found.", 404);
+
+  const temporaryPassword = randomBytes(18).toString("base64url");
+  const credentials = await hashPassword(temporaryPassword);
+  const changedAt = new Date();
+  await ShopOwner.updateOne(
+    {_id:owner._id,shop:shop._id,shopId},
+    {$set:{...credentials,passwordChangedAt:changedAt,mustChangePassword:true}}
+  );
+  res.json({
+    success:true,
+    temporaryPassword,
+    message:"Owner password reset. The owner must change it at next login.",
+  });
+}
+
+export async function editShop(req, res) {
+  const { shopId } = req.params;
+  const body = req.body ?? {};
+  const shopName = typeof body.shopName === "string" ? body.shopName.trim() : "";
+  const address = typeof body.address === "string" ? body.address.trim() : "";
+  const ownerName = typeof body.ownerName === "string" ? body.ownerName.trim() : "";
+  const storageLimitGB = Number(body.storageLimitGB);
+  const retentionHours = Number(body.retentionHours);
+
+  if (!/^SHOP-[A-F0-9]{8}$/.test(shopId)) {
+    throw invalid("Invalid shop.");
+  }
+  if (!shopName || shopName.length > 120) throw invalid("Enter a valid shop name.");
+  if (!address || address.length > 300) throw invalid("Enter a valid shop address.");
+  if (!ownerName || ownerName.length > 100) throw invalid("Enter a valid owner name.");
+  if (!Number.isFinite(storageLimitGB) || storageLimitGB <= 0 || storageLimitGB > 1000) {
+    throw invalid("Storage quota must be greater than 0 GB and no more than 1000 GB.");
+  }
+  const storageLimitBytes = Math.round(storageLimitGB * 1000 * 1000 * 1000);
+  if (!Number.isSafeInteger(storageLimitBytes)) {
+    throw invalid("Enter a valid storage quota.");
+  }
+  if (!Number.isSafeInteger(retentionHours) || retentionHours < 1 || retentionHours > 720) {
+    throw invalid("Retention hours must be between 1 and 720.");
+  }
+
+  const shop = await Shop.findOne({ shopId });
+  if (!shop) throw invalid("Shop not found.", 404);
+  if (storageLimitBytes < (shop.storageUsedBytes || 0)) {
+    throw invalid(
+      `Storage quota cannot be lower than current usage (${formatBytes(shop.storageUsedBytes || 0)}).`
+    );
+  }
+
+  shop.shopName = shopName;
+  shop.address = address;
+  shop.storageLimitBytes = storageLimitBytes;
+  shop.retentionHours = retentionHours;
+  await shop.save();
+  await ShopOwner.updateOne({ shop: shop._id }, { $set: { ownerName } });
+
+  res.json({
+    shop: {
+      _id: String(shop._id),
+      shopId: shop.shopId,
+      shopName: shop.shopName,
+      slug: shop.slug,
+      address: shop.address,
+      isActive: shop.isActive,
+      storageLimitBytes: shop.storageLimitBytes,
+      storageUsedBytes: shop.storageUsedBytes,
+      retentionHours: shop.retentionHours,
+      customerUrl: shopUrl(shop.slug),
+      ownerName,
+    },
   });
 }
 

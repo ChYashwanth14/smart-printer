@@ -1,4 +1,5 @@
 import Order from "../models/Order.js";
+import { queueOrderDocumentDeletion } from "../services/documentLifecycle.js";
 
 const states = ["new","printing","ready","completed","cancelled"];
 const perPage = 12;
@@ -43,14 +44,18 @@ export async function queue(req,res) {
     recent:result.recent.map(r=>r.orderId),counts,total:result.total[0]?.n||0,perPage,now:Date.now()});
 }
 
-export function decide({action,orderStatus:s,paymentStatus:p}, now=new Date()){
+export function decide({action,orderStatus:s,paymentStatus:p}, now=new Date(), retentionHours=48){
   if(!states.includes(s)||!["pending","received"].includes(p)) return null;
   if(action==="pay" && p==="pending" && s!=="cancelled")
     return {paymentStatus:"received",paidAt:now};
   if(action==="start" && s==="new") return {orderStatus:"printing",printingAt:now};
   if(action==="ready" && s==="printing") return {orderStatus:"ready",readyAt:now};
-  if(action==="complete" && s==="ready")
-    return {orderStatus:"completed",completedAt:now,expiresAt:new Date(now.getTime()+48*3600000)};
+  if(action==="complete" && s==="ready") {
+    const hours = Number.isSafeInteger(retentionHours) && retentionHours >= 1
+      ? retentionHours
+      : 48;
+    return {orderStatus:"completed",completedAt:now,expiresAt:new Date(now.getTime()+hours*3600000)};
+  }
   if(action==="cancel" && ["new","printing","ready"].includes(s))
     return {orderStatus:"cancelled",cancelledAt:now,expiresAt:now};
   return null;
@@ -59,7 +64,7 @@ export function decide({action,orderStatus:s,paymentStatus:p}, now=new Date()){
 export async function change(req,res) {
   const {orderId}=req.params;
   const body=req.body||{};
-  const fields=decide(body);
+  const fields=decide(body, new Date(), req.shop.retentionHours);
   if(!fields || !/^PR-[A-F0-9]{12}$/.test(orderId))
     return res.status(400).json({message:"Invalid change for this order."});
   // Match both previous values so two counters cannot overwrite one another.
@@ -67,5 +72,8 @@ export async function change(req,res) {
     shop:req.shop._id,orderId,orderStatus:body.orderStatus,paymentStatus:body.paymentStatus
   },{$set:fields},{runValidators:true});
   if(result.matchedCount!==1) return res.status(409).json({message:"Order unavailable or already updated. Check the refreshed list."});
+  if(body.action==="cancel") {
+    await queueOrderDocumentDeletion(req.shop._id, orderId, "cancelled");
+  }
   res.json({success:true});
 }

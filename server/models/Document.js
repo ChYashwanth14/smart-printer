@@ -11,9 +11,25 @@ const documentSchema = new mongoose.Schema({
   pageCount: { type: Number, default: null, min: 1 },
   status: {
     type: String,
-    enum: ["pending", "uploaded", "processing", "ready", "failed", "expired"],
+    enum: ["pending", "uploaded", "processing", "ready", "failed", "expired", "deleted"],
     default: "pending",
   },
+  deletionState: {
+    type: String,
+    enum: ["none", "queued", "deleting", "retry", "deleted"],
+    default: "none",
+    index: true,
+  },
+  deletionReason: {
+    type: String,
+    enum: ["manual", "expired", "cancelled", null],
+    default: null,
+  },
+  deletionRequestedAt: { type: Date, default: null },
+  deletionAttemptedAt: { type: Date, default: null },
+  deletionError: { type: String, default: null, maxlength: 500 },
+  deletedAt: { type: Date, default: null },
+  storageReleasedAt: { type: Date, default: null },
   // Legacy standalone uploads still have an expiry. Active orders do not.
   expiresAt: {
     type: Date,

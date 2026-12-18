@@ -8,6 +8,7 @@ import { countPages } from "../utils/orderPages.js";
 import { buildPlan, invalid, readSubmission, totalFor } from "../utils/orderPlan.js";
 import { reserveStorage, releaseStorage } from "./storageService.js";
 import { generateStorageKey, uploadToR2, deleteFromR2 } from "./r2Service.js";
+import { createTrackingToken, hashTrackingToken } from "../utils/trackingToken.js";
 
 function confirmation(order) {
   return {
@@ -18,17 +19,26 @@ function confirmation(order) {
     printedPages: order.printedPages,
     sheets: order.sheets,
     totalSizeBytes: order.totalSizeBytes,
+    trackingToken: order.trackingToken,
   };
 }
 
-function replay(order, fingerprint) {
+export async function replay(order, fingerprint) {
   if (order.fingerprint !== fingerprint) {
     throw invalid("This submission reference already belongs to another selection.", 409);
   }
   if (["uploading", "cleanup_pending"].includes(order.orderStatus)) {
     throw invalid("This request is still being checked. Retry from this page in a moment.", 503);
   }
-  return { status: 200, data: confirmation(order) };
+  const trackingToken = createTrackingToken();
+  const trackingHash = hashTrackingToken(trackingToken);
+  if (order._id && order.shop) {
+    await Order.updateOne(
+      { _id: order._id, shop: order.shop },
+      { $set: { trackingHash } }
+    );
+  }
+  return { status: 200, data: confirmation({ ...order, trackingToken }) };
 }
 
 async function inspect(file) {
@@ -65,16 +75,16 @@ async function undoFailedUpload(order, docs, attempted) {
   });
 }
 
-export { replay };
-
 export async function submitOrder(shop, files, raw) {
   const input = readSubmission(raw, files.length);
   const key = { shop: shop._id, requestId: input.requestId };
+  const trackingToken = createTrackingToken();
   const order = {
     ...key, _id: new mongoose.Types.ObjectId(),
     orderId: "PR-" + randomBytes(6).toString("hex").toUpperCase(),
     shopId: shop.shopId, customerFolderName: input.customerFolderName,
     files: [], totalSizeBytes: 0, orderStatus: "uploading",
+    trackingHash: hashTrackingToken(trackingToken),
   };
   const docs = [];
   const fingerprint = createHash("sha256").update(JSON.stringify([input.requestId, input.customerFolderName]));
@@ -142,5 +152,5 @@ export async function submitOrder(shop, files, raw) {
     );
     if (saved.modifiedCount !== 1) throw new Error("Invalid order state");
   });
-  return { status: 201, data: confirmation({ ...order, orderStatus: "new" }) };
+  return { status: 201, data: confirmation({ ...order, orderStatus: "new", trackingToken }) };
 }

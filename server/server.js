@@ -8,6 +8,7 @@ import morgan from "morgan";
 import mongoose from "mongoose";
 
 import { connectDB } from "./config/db.js";
+import { runDocumentCleanupCycle } from "./services/documentLifecycle.js";
 
 import shopRoutes from "./routes/shopRoutes.js";
 import documentRoutes from "./routes/documentRoutes.js";
@@ -22,7 +23,9 @@ const CLIENT_URL =
   process.env.CLIENT_URL || "http://localhost:5173";
 
 // Security headers
-app.use(helmet());
+app.use(helmet({
+  referrerPolicy: { policy: "no-referrer" },
+}));
 
 // Frontend access configuration
 app.use(
@@ -39,19 +42,19 @@ app.use(
 );
 
 // HTTP request logging
-app.use(morgan("dev"));
+app.use(morgan("dev", {
+  skip: (req) => req.path.startsWith("/api/orders/track/")
+}));
 
 // Backend health check
 app.get("/api/health", (req, res) => {
-  res.status(200).json({
+  const connected = mongoose.connection.readyState === 1;
+  res.status(connected ? 200 : 503).json({
     success: true,
 
     message: "PrintNear backend is running.",
 
-    database:
-      mongoose.connection.readyState === 1
-        ? "connected"
-        : "disconnected",
+    database: connected ? "connected" : "disconnected",
 
     timestamp: new Date().toISOString(),
   });
@@ -97,11 +100,13 @@ const connectWithRetry = async (attempt = 1) => {
   try {
     await connectDB();
   } catch (error) {
-    if (attempt >= 3) throw error;
+    const maxAttempts = Number.parseInt(process.env.MONGODB_RETRY_ATTEMPTS || "5", 10);
+    if (attempt >= maxAttempts) throw error;
+    const delaySeconds = Math.min(3 * (2 ** (attempt - 1)), 30);
     console.error(
-      `Database connection attempt ${attempt} failed. Retrying in 3 seconds...`
+      `Database connection attempt ${attempt}/${maxAttempts} failed. Retrying in ${delaySeconds} seconds...`
     );
-    await wait(3000);
+    await wait(delaySeconds * 1000);
     return connectWithRetry(attempt + 1);
   }
 };
@@ -128,8 +133,19 @@ const startServer = async () => {
 
 startServer();
 
+void runDocumentCleanupCycle().catch((error) => {
+  console.error("Initial document cleanup cycle failed:", error.message);
+});
+const documentCleanupInterval = setInterval(() => {
+  void runDocumentCleanupCycle().catch((error) => {
+    console.error("Document cleanup cycle failed:", error.message);
+  });
+}, 60 * 1000);
+documentCleanupInterval.unref?.();
+
 const shutdown = (signal) => {
   console.log(`Stopping PrintNear backend (${signal})...`);
+  clearInterval(documentCleanupInterval);
   if (!httpServer) {
     void mongoose.disconnect();
     return;

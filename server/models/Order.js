@@ -21,6 +21,7 @@ const orderSchema = new Schema({
   orderId: { type: String, required: true, unique: true },
   requestId: { type: String, required: true },
   fingerprint: { type: String, required: true },
+  trackingHash: { type: String, select: false, unique: true, sparse: true },
   customerFolderName: { type: String, trim: true, maxlength: 80, default: "" },
   files: {
     type: [orderFile],

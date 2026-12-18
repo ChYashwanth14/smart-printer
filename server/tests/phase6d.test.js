@@ -66,7 +66,7 @@ test("a second storage release cannot deduct quota twice", async () => {
   }
 });
 
-test("duplicate submissions replay identical orders and reject mismatches", () => {
+test("duplicate submissions replay identical orders and reject mismatches", async () => {
   const fingerprint = "f".repeat(64);
   const order = {
     fingerprint,
@@ -79,16 +79,16 @@ test("duplicate submissions replay identical orders and reject mismatches", () =
     totalSizeBytes: 100,
   };
 
-  const replayed = replay(order, fingerprint);
+  const replayed = await replay(order, fingerprint);
   assert.equal(replayed.status, 200);
   assert.equal(replayed.data.orderStatus, "new");
 
-  assert.throws(
+  await assert.rejects(
     () => replay(order, "e".repeat(64)),
     (error) => error.status === 409
   );
 
-  assert.throws(
+  await assert.rejects(
     () => replay({ ...order, orderStatus: "uploading" }, fingerprint),
     (error) => error.status === 503
   );
@@ -179,7 +179,7 @@ test("owner authentication middleware rejects invalid sessions and verifies shop
 
 test("owner identity and logout use session state without exposing credentials", async () => {
   const req = {
-    owner: { ownerName: "Owner A" },
+    owner: { ownerName: "Owner A", mustChangePassword: false },
     shop: { shopName: "Shop A", shopId: "SHOP-A", slug: "shop-a" },
   };
   let responseBody;
@@ -189,6 +189,7 @@ test("owner identity and logout use session state without exposing credentials",
     shopName: "Shop A",
     shopId: "SHOP-A",
     slug: "shop-a",
+    mustChangePassword: false,
   });
 
   let destroyed = false;

@@ -10,6 +10,7 @@ import {
 import ShopPage from "./pages/Customer/ShopPage";
 import UploadPage from "./pages/Customer/UploadPage";
 import AdminPortal from "./pages/Admin/AdminPortal";
+import TrackingPage from "./pages/Customer/TrackingPage";
 
 function App() {
   return (
@@ -37,6 +38,7 @@ function App() {
           path="/shop/:slug/upload"
           element={<UploadPage />}
         />
+        <Route path="/track/:token" element={<TrackingPage />} />
 
       </Routes>
     </BrowserRouter>

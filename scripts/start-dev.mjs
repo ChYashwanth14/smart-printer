@@ -1,6 +1,49 @@
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
+import { existsSync, openSync, closeSync, readFileSync, writeFileSync, rmSync, constants as fsConstants } from "node:fs";
+
+const lockPath = resolve(".smartprinter-start.lock");
+
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function acquireStartupLock() {
+  if (existsSync(lockPath)) {
+    try {
+      const pid = Number.parseInt(readFileSync(lockPath, "utf8"), 10);
+      if (pid && isRunning(pid)) {
+        return false;
+      }
+    } catch {}
+    rmSync(lockPath, { force: true });
+  }
+
+  try {
+    const descriptor = openSync(lockPath, fsConstants.O_CREAT | fsConstants.O_EXCL | fsConstants.O_WRONLY, 0o600);
+    writeFileSync(descriptor, String(process.pid), "utf8");
+    closeSync(descriptor);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+if (!acquireStartupLock()) {
+  console.log("SmartPrinter startup is already in progress or another launcher owns the process lock.");
+  process.exit(0);
+}
+
+const removeStartupLock = () => {
+  rmSync(lockPath, { force: true });
+};
+process.once("exit", removeStartupLock);
 
 function probe(url, timeout = 750) {
   return new Promise((resolve) => {
@@ -18,7 +61,7 @@ function probe(url, timeout = 750) {
 
 async function main() {
   const backend = await probe("http://127.0.0.1:5000/api/health");
-  const frontend = await probe("http://localhost:5173/");
+  const frontend = await probe("http://127.0.0.1:5173/");
 
   if (backend && frontend) {
     console.log("SmartPrinter is already running on ports 5000 and 5173.");

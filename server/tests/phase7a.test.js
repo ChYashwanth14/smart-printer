@@ -5,7 +5,7 @@ import Shop from "../models/Shop.js";
 import ShopOwner from "../models/ShopOwner.js";
 import { requireAdministrator } from "../middleware/adminAuthMiddleware.js";
 import { slugifyShopName, generateUniqueShopIdentity } from "../utils/shopIdentity.js";
-import { setShopStatus } from "../controllers/adminController.js";
+import { editShop, setShopStatus } from "../controllers/adminController.js";
 
 test("administrator model is separate from shop-owner and customer models", () => {
   assert.equal(Administrator.modelName, "Administrator");
@@ -99,5 +99,91 @@ test("shop activation updates the shop and synchronizes owner activity", async (
   } finally {
     Shop.findOneAndUpdate = originalShopFind;
     ShopOwner.updateOne = originalOwnerUpdate;
+  }
+});
+
+test("administrator can edit shop details without changing identity or credentials", async () => {
+  const originalShopFind = Shop.findOne;
+  const originalOwnerUpdate = ShopOwner.updateOne;
+  try {
+    const saved = [];
+    const shop = {
+      _id: "shop-a",
+      shopId: "SHOP-1234ABCD",
+      shopName: "Old Print",
+      slug: "old-print",
+      address: "Old address",
+      isActive: true,
+      storageUsedBytes: 400 * 1000 * 1000,
+      storageLimitBytes: 3 * 1000 * 1000 * 1000,
+      retentionHours: 48,
+      async save() { saved.push({ ...this }); },
+    };
+    Shop.findOne = async () => shop;
+    let ownerUpdate;
+    ShopOwner.updateOne = async (filter, update) => {
+      ownerUpdate = { filter, update };
+      return { modifiedCount: 1 };
+    };
+
+    let body;
+    await editShop(
+      {
+        params: { shopId: "SHOP-1234ABCD" },
+        body: {
+          shopName: "Central Prints",
+          ownerName: "New Owner",
+          address: "New address",
+          storageLimitGB: 5,
+          retentionHours: 72,
+        },
+      },
+      { json(value) { body = value; } }
+    );
+
+    assert.equal(saved.length, 1);
+    assert.equal(shop.shopName, "Central Prints");
+    assert.equal(shop.address, "New address");
+    assert.equal(shop.storageLimitBytes, 5 * 1000 * 1000 * 1000);
+    assert.equal(shop.retentionHours, 72);
+    assert.equal(shop.shopId, "SHOP-1234ABCD");
+    assert.equal(shop.slug, "old-print");
+    assert.deepEqual(ownerUpdate, {
+      filter: { shop: "shop-a" },
+      update: { $set: { ownerName: "New Owner" } },
+    });
+    assert.equal(body.shop.shopName, "Central Prints");
+  } finally {
+    Shop.findOne = originalShopFind;
+    ShopOwner.updateOne = originalOwnerUpdate;
+  }
+});
+
+test("administrator shop edit rejects quota below current usage", async () => {
+  const originalShopFind = Shop.findOne;
+  try {
+    Shop.findOne = async () => ({
+      shopId: "SHOP-1234ABCD",
+      shopName: "Old Print",
+      storageUsedBytes: 600 * 1000 * 1000,
+    });
+    await assert.rejects(
+      editShop(
+        {
+          params: { shopId: "SHOP-1234ABCD" },
+          body: {
+            shopName: "Central Prints",
+            ownerName: "Owner",
+            address: "Address",
+            storageLimitGB: 0.1,
+            retentionHours: 48,
+          },
+        },
+        { json() {} }
+      ),
+      /cannot be lower than current usage/
+    );
+  } finally {
+    Shop.findOne = originalShopFind;
   }
 });

@@ -166,7 +166,7 @@ export default function Queue({signingOut}){
         <p className={"mt-2 text-sm font-semibold "+(paid?"text-emerald-700":"text-amber-800")}>{paid?"Paid":cancelled?"No payment recorded":"Payment pending"}</p>
         {cancelled && <p className="text-sm">File access closed.{paid?" Check refund separately.":""}</p>}
         {s==="completed"&&o.expiresAt&&<p className="mt-2 text-sm">{retention(o,time)}</p>}
-        {!cancelled && (!o.expiresAt||Date.parse(o.expiresAt)>time) && <OrderFiles orderId={o.orderId}/>}
+        <OrderFiles orderId={o.orderId} orderStatus={s}/>
         {!cancelled && (next||!paid) && <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-slate-100 pt-4">
           {next && <button disabled={locked} className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50" onClick={()=>update(o,next)}>{actions[next]}</button>}
           {!paid&&<button disabled={locked} className={btn} onClick={()=>update(o,"pay")}>Payment received</button>}

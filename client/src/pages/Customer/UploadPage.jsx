@@ -1,6 +1,6 @@
 // client/src/pages/Customer/UploadPage.jsx
 import { useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft, CheckCircle2, Copy, FileText, LoaderCircle, Printer, Trash2, UploadCloud,
 } from "lucide-react";
@@ -314,6 +314,7 @@ export default function UploadPage() {
 }
 
 function ShopUpload({ slug }) {
+  const navigate = useNavigate();
   const [shop, setShop] = useState(null);
   const [shopError, setShopError] = useState("");
   const [items, setItems] = useState([]);
@@ -324,6 +325,7 @@ function ShopUpload({ slug }) {
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
   const [receipt, setReceipt] = useState(null);
+  const [trackingMessage, setTrackingMessage] = useState("");
   const [orderName, setOrderName] = useState("");
   // Reuse the same random key on uncertain retries until the user edits the selection.
   const requestId = useRef("");
@@ -436,7 +438,9 @@ function ShopUpload({ slug }) {
       );
       const result = response.data?.data;
       if (!response.data?.success || !result?.orderId || result.shopId !== shop.shopId ||
-          result.documentCount !== items.length) {
+          result.documentCount !== items.length ||
+          typeof result.trackingToken !== "string" ||
+          !/^[A-Za-z0-9_-]{43,128}$/.test(result.trackingToken)) {
         throw new Error("Order unconfirmed");
       }
       setReceipt(result);
@@ -586,6 +590,32 @@ function ShopUpload({ slug }) {
                   </p>
                 )}
                 {receipt.printedPages == null && <p className="mt-2 text-sm">Word page counts need shop confirmation.</p>}
+                {receipt.trackingToken && (
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white"
+                      onClick={() => navigate(`/track/${encodeURIComponent(receipt.trackingToken)}`)}
+                    >
+                      <Printer size={17} /> Track order
+                    </button>
+                    <button
+                      type="button"
+                      className="inline-flex items-center gap-2 rounded-xl border border-green-300 bg-white px-4 py-3 text-sm font-semibold text-green-800"
+                      onClick={async () => {
+                        try {
+                          await navigator.clipboard.writeText(`${window.location.origin}/track/${encodeURIComponent(receipt.trackingToken)}`);
+                          setTrackingMessage("Tracking link copied.");
+                        } catch {
+                          setTrackingMessage("Copy unavailable. Save the Track Order link.");
+                        }
+                      }}
+                    >
+                      <Copy size={17} /> Copy tracking link
+                    </button>
+                  </div>
+                )}
+                {trackingMessage && <p role="status" className="mt-2 text-sm">{trackingMessage}</p>}
               </section>
             )}
             <section className={card}>

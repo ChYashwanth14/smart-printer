@@ -52,6 +52,10 @@ const shopOwnerSchema = new mongoose.Schema(
       type: Date,
       default: Date.now,
     },
+    mustChangePassword: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,
