@@ -9,6 +9,8 @@ import { buildPlan, invalid, readSubmission, totalFor } from "../utils/orderPlan
 import { reserveStorage, releaseStorage } from "./storageService.js";
 import { generateStorageKey, uploadToR2, deleteFromR2 } from "./r2Service.js";
 import { createTrackingToken, hashTrackingToken } from "../utils/trackingToken.js";
+import { allocateDailyToken } from "./dailyTokenService.js";
+import { kolkataDateKey } from "../utils/kolkataDate.js";
 
 function confirmation(order) {
   return {
@@ -19,6 +21,8 @@ function confirmation(order) {
     printedPages: order.printedPages,
     sheets: order.sheets,
     totalSizeBytes: order.totalSizeBytes,
+    dailyToken: order.dailyToken || null,
+    dailyTokenDate: order.dailyTokenDate || null,
     trackingToken: order.trackingToken,
   };
 }
@@ -79,12 +83,16 @@ export async function submitOrder(shop, files, raw) {
   const input = readSubmission(raw, files.length);
   const key = { shop: shop._id, requestId: input.requestId };
   const trackingToken = createTrackingToken();
+  const receivedAt = new Date();
+  const dailyTokenDate = kolkataDateKey(receivedAt);
   const order = {
     ...key, _id: new mongoose.Types.ObjectId(),
     orderId: "PR-" + randomBytes(6).toString("hex").toUpperCase(),
     shopId: shop.shopId, customerFolderName: input.customerFolderName,
     files: [], totalSizeBytes: 0, orderStatus: "uploading",
     trackingHash: hashTrackingToken(trackingToken),
+    receivedAt,
+    dailyTokenDate,
   };
   const docs = [];
   const fingerprint = createHash("sha256").update(JSON.stringify([input.requestId, input.customerFolderName]));
@@ -113,6 +121,9 @@ export async function submitOrder(shop, files, raw) {
   if (prior) return replay(prior, order.fingerprint);
   try {
     await mongoose.connection.transaction(async (session) => {
+      const allocation = await allocateDailyToken(shop._id, receivedAt, session);
+      order.dailyToken = allocation.dailyToken;
+      order.dailyTokenDate = allocation.dailyTokenDate;
       await Order.create([order], { session });
       await reserveStorage(shop._id, order.totalSizeBytes, session);
       await Document.insertMany(docs, { session });

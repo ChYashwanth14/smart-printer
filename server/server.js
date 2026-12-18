@@ -8,6 +8,7 @@ import morgan from "morgan";
 import mongoose from "mongoose";
 
 import { connectDB } from "./config/db.js";
+import { CLIENT_ORIGIN } from "./config/clientOrigin.js";
 import { runDocumentCleanupCycle } from "./services/documentLifecycle.js";
 
 import shopRoutes from "./routes/shopRoutes.js";
@@ -19,8 +20,7 @@ const app = express();
 
 const PORT = process.env.PORT || 5000;
 
-const CLIENT_URL =
-  process.env.CLIENT_URL || "http://localhost:5173";
+const CLIENT_URL = CLIENT_ORIGIN;
 
 // Security headers
 app.use(helmet({

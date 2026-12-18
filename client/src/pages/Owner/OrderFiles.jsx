@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import "./ownerPrint.css";
+import ConfirmDialog from "../../components/ConfirmDialog.jsx";
 
 async function read(url,signal){
   const res = await fetch(url,{signal,cache:"no-store"});
@@ -116,6 +117,12 @@ function Files({orderId,orderStatus}){
   const [preview,select]=useState(null);
   const [busy,setBusy]=useState("");
   const [actionMessage,setActionMessage]=useState("");
+  const [confirmFile,setConfirmFile]=useState(null);
+  useEffect(()=>{
+    if(!actionMessage)return;
+    const timer=setTimeout(()=>setActionMessage(""),5000);
+    return ()=>clearTimeout(timer);
+  },[actionMessage]);
   useEffect(()=>{
     const controller=new AbortController();
     read(base,controller.signal).then(r=>r.json()).then(data=>setFiles(data.files))
@@ -123,7 +130,7 @@ function Files({orderId,orderStatus}){
     return ()=>controller.abort();
   },[base]);
   async function removeFile(file){
-    if(!window.confirm(`Permanently delete "${file.name}" from SmartPrinter storage?`)) return;
+    setConfirmFile(null);
     setBusy(String(file.index));setActionMessage("");
     try{
       const response=await fetch(base+"/"+file.index,{method:"DELETE",headers:{"Content-Type":"application/json"},
@@ -135,7 +142,19 @@ function Files({orderId,orderStatus}){
     }catch(e){setActionMessage(e.message||"Unable to delete this document.");}
     finally{setBusy("");}
   }
-  return <div className="mt-3 divide-y divide-slate-200 border-t border-slate-200">
+  return <>
+    <ConfirmDialog
+      open={!!confirmFile}
+      title="Delete document?"
+      description={confirmFile ? `Delete "${confirmFile.name}" from SmartPrinter storage?` : ""}
+      confirmLabel="Delete Document"
+      cancelLabel="Keep Document"
+      danger
+      busy={!!busy}
+      onCancel={()=>setConfirmFile(null)}
+      onConfirm={()=>confirmFile && removeFile(confirmFile)}
+    />
+    <div className="mt-3 divide-y divide-slate-200 border-t border-slate-200">
     {actionMessage&&<p role="status" className="py-3 text-sm text-blue-800">{actionMessage}</p>}
     {!files.length && <p className="py-3 text-sm">{error||"Loading documents…"}</p>}
     {files.map(f=><section key={f.index} className="pt-4 pb-2">
@@ -157,12 +176,13 @@ function Files({orderId,orderStatus}){
       {f.available && ["completed","cancelled"].includes(orderStatus) && <button
         type="button" disabled={busy===String(f.index)}
         className="mt-3 text-sm font-semibold text-red-700 disabled:opacity-50"
-        onClick={()=>removeFile(f)}>
+        onClick={()=>setConfirmFile(f)}>
         {busy===String(f.index)?"Deleting…":"Delete document"}
       </button>}
     </section>)}
     {preview && <Preview file={preview} url={base+"/"+preview.index} close={()=>select(null)}/>}
-  </div>;
+    </div>
+  </>;
 }
 export default function OrderFiles({orderId,orderStatus}){
   const [open,toggle]=useState(false);

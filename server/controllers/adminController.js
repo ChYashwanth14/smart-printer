@@ -7,10 +7,11 @@ import Order from "../models/Order.js";
 import { hashPassword, verifyPassword } from "../utils/password.js";
 import { generateUniqueShopIdentity } from "../utils/shopIdentity.js";
 import { randomBytes } from "node:crypto";
+import { CLIENT_ORIGIN } from "../config/clientOrigin.js";
 
 const publicShop = "-passwordHash -passwordSalt";
 const shopUrl = (slug) =>
-  `${process.env.CLIENT_URL || "http://localhost:5173"}/shop/${encodeURIComponent(slug)}`;
+  `${CLIENT_ORIGIN}/shop/${encodeURIComponent(slug)}`;
 
 function invalid(message, status = 400) {
   return Object.assign(new Error(message), { status, publicMessage: message });
@@ -72,11 +73,15 @@ export async function listShops(req, res) {
       .lean(),
     Order.aggregate([
       { $match: { shop: { $in: shopIds } } },
-      { $group: { _id: "$shop", count: { $sum: 1 } } },
+      { $group: {
+        _id: "$shop",
+        count: { $sum: 1 },
+        completedCount: { $sum: { $cond: [{ $eq: ["$orderStatus", "completed"] }, 1, 0] } },
+      } },
     ]),
   ]);
   const ownerByShop = new Map(owners.map((owner) => [String(owner.shop), owner]));
-  const countByShop = new Map(counts.map((row) => [String(row._id), row.count]));
+  const countByShop = new Map(counts.map((row) => [String(row._id), row]));
   res.json({
     shops: shops.map((shop) => {
       const owner = ownerByShop.get(String(shop._id));
@@ -90,7 +95,8 @@ export async function listShops(req, res) {
         storageLimitBytes: shop.storageLimitBytes,
         storageUsedBytes: shop.storageUsedBytes,
         retentionHours: shop.retentionHours,
-        orderCount: countByShop.get(String(shop._id)) || 0,
+        orderCount: countByShop.get(String(shop._id))?.count || 0,
+        completedOrderCount: countByShop.get(String(shop._id))?.completedCount || 0,
         customerUrl: shopUrl(shop.slug),
         ownerName: owner?.ownerName || null,
         ownerActive: owner?.isActive || false,

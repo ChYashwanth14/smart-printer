@@ -583,6 +583,9 @@ function ShopUpload({ slug }) {
                 </h2>
                 <p className="mt-4 text-sm">Show this order ID at the shop</p>
                 <p className="mt-1 break-all font-mono text-2xl font-bold tracking-wide">{receipt.orderId}</p>
+                {receipt.dailyToken && (
+                  <p className="mt-3 text-sm font-semibold">Today's shop token: <span className="text-3xl font-bold text-green-800">#{String(receipt.dailyToken).padStart(3,"0")}</span></p>
+                )}
                 <p className="mt-3 text-sm">Save the ID before leaving this page. Pay directly at the shop.</p>
                 {receipt.printedPages != null && receipt.sheets != null && (
                   <p className="mt-2 text-sm font-semibold">

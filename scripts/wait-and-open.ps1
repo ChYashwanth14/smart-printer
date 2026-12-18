@@ -1,24 +1,25 @@
-$BackendUrl = "http://127.0.0.1:5000/api/health"
-$AdminUrl = "http://127.0.0.1:5173/admin/login"
+$BackendUrl = "http://localhost:5000/api/health"
+$AdminUrl = "http://localhost:5173/admin/login"
 $Deadline = (Get-Date).AddSeconds(120)
 
-Write-Host "Waiting for SmartPrinter services..."
+Write-Host "Waiting for the backend database and frontend..."
 
+$elapsed = 0
 while ((Get-Date) -lt $Deadline) {
     try {
         $health = Invoke-RestMethod -Uri $BackendUrl -TimeoutSec 3
         if ($health.database -eq "connected") {
             try {
-                Invoke-WebRequest -Uri "http://127.0.0.1:5173/" -TimeoutSec 3 -UseBasicParsing | Out-Null
+                Invoke-WebRequest -Uri "http://localhost:5173/" -TimeoutSec 3 -UseBasicParsing | Out-Null
                 Start-Process $AdminUrl
                 Write-Host "SmartPrinter is ready: $AdminUrl"
                 exit 0
             } catch {
-                # Frontend has not finished binding yet.
+                Write-Host "Backend connected; waiting for the frontend on http://localhost:5173..."
             }
         }
     } catch {
-        # Backend is starting or still reconnecting.
+        Write-Host "Waiting for the backend database connection..."
     }
     Start-Sleep -Seconds 2
 }

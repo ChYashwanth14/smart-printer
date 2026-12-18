@@ -30,6 +30,8 @@ export async function getTrackedOrder(req, res) {
   res.set("Cache-Control", "no-store");
   res.json({
     orderId: order.orderId,
+    dailyToken: order.dailyToken || null,
+    dailyTokenDate: order.dailyTokenDate || null,
     shopName: shop.shopName,
     shopId: shop.shopId,
     slug: shop.slug,

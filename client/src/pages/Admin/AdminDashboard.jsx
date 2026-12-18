@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Building2, Download, KeyRound, Pencil, Plus, RefreshCw, Search, Store, Users } from "lucide-react";
+import { Building2, Copy, Download, KeyRound, Pencil, Plus, RefreshCw, Search, Store, Users } from "lucide-react";
 
 async function request(path, options) {
   const response = await fetch(`/api/admin${path}`, {
@@ -40,6 +40,19 @@ export default function AdminDashboard() {
   const [resetting, setResetting] = useState(null);
   const [temporaryPassword, setTemporaryPassword] = useState("");
   const [showPasswords, setShowPasswords] = useState(false);
+  const [copyMessage, setCopyMessage] = useState("");
+
+  useEffect(() => {
+    if (!message) return undefined;
+    const timer = window.setTimeout(() => setMessage(""), 5000);
+    return () => window.clearTimeout(timer);
+  }, [message]);
+
+  useEffect(() => {
+    if (!copyMessage) return undefined;
+    const timer = window.setTimeout(() => setCopyMessage(""), 3000);
+    return () => window.clearTimeout(timer);
+  }, [copyMessage]);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -67,15 +80,33 @@ export default function AdminDashboard() {
     return () => window.clearTimeout(timer);
   }, [load]);
 
+  useEffect(() => {
+    function onVisible() {
+      if (!document.hidden) load();
+    }
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [load]);
+
+  async function copyShopUrl(url) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopyMessage("Customer URL copied.");
+    } catch {
+      setCopyMessage("Copy unavailable. Select and copy the URL.");
+    }
+  }
+
   async function register(event) {
     event.preventDefault();
     if (busy) return;
+    const formElement = event.currentTarget;
     setBusy("register");
     setError("");
     setMessage("");
     try {
-      const form = new FormData(event.currentTarget);
-      const body = Object.fromEntries(form);
+      const formData = new FormData(event.currentTarget);
+      const body = Object.fromEntries(formData);
       body.retentionHours = Number(body.retentionHours);
       body.storageLimitBytes = Number(body.storageLimitBytes);
       const result = await request("/shops", {
@@ -83,12 +114,16 @@ export default function AdminDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      event.currentTarget.reset();
+      formElement.reset();
       setRegistering(false);
       setMessage(`Registered ${result.shop.shopName}. Shop ID: ${result.shop.shopId}`);
       await load();
     } catch (caught) {
-      setError(caught.message);
+      if (caught.status === 401) {
+        navigate("/admin/login", { replace: true });
+      } else {
+        setError(caught.message);
+      }
     } finally {
       setBusy("");
     }
@@ -107,7 +142,8 @@ export default function AdminDashboard() {
       setMessage(`${shop.shopName} ${shop.isActive ? "deactivated" : "activated"}.`);
       await load();
     } catch (caught) {
-      setError(caught.message);
+      if (caught.status === 401) navigate("/admin/login", { replace: true });
+      else setError(caught.message);
     } finally {
       setBusy("");
     }
@@ -133,7 +169,8 @@ export default function AdminDashboard() {
       setMessage(`Updated ${result.shop.shopName}.`);
       await load();
     } catch (caught) {
-      setError(caught.message);
+      if (caught.status === 401) navigate("/admin/login", { replace: true });
+      else setError(caught.message);
     } finally {
       setBusy("");
     }
@@ -142,6 +179,7 @@ export default function AdminDashboard() {
   async function changeAccountPassword(event) {
     event.preventDefault();
     if (busy) return;
+    const form = event.currentTarget;
     setBusy("account");
     setError("");
     setMessage("");
@@ -152,11 +190,19 @@ export default function AdminDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
       });
-      event.currentTarget.reset();
+      form.reset();
       setAccountOpen(false);
+      setShowPasswords(false);
       setMessage(result.message);
     } catch (caught) {
-      setError(caught.message);
+      if (caught.status === 401) {
+        setAccountOpen(false);
+        navigate("/admin/login", { replace: true });
+      } else {
+        setError(caught.message);
+        form.reset();
+        setShowPasswords(false);
+      }
     } finally {
       setBusy("");
     }
@@ -165,6 +211,7 @@ export default function AdminDashboard() {
   async function resetOwnerPassword(event) {
     event.preventDefault();
     if (busy) return;
+    const form = event.currentTarget;
     setBusy("reset");
     setError("");
     setMessage("");
@@ -178,8 +225,10 @@ export default function AdminDashboard() {
       });
       setTemporaryPassword(result.temporaryPassword);
       setMessage(result.message);
+      form.reset();
     } catch (caught) {
-      setError(caught.message);
+      if (caught.status === 401) navigate("/admin/login", { replace: true });
+      else setError(caught.message);
     } finally {
       setBusy("");
     }
@@ -227,6 +276,7 @@ export default function AdminDashboard() {
 
       {error && <p role="alert" className="mt-5 rounded-xl bg-red-50 p-4 text-red-800">{error}</p>}
       {message && <p role="status" className="mt-5 rounded-xl bg-emerald-50 p-4 text-emerald-800">{message}</p>}
+      {copyMessage && <p role="status" className="mt-3 rounded-xl bg-blue-50 p-3 text-sm text-blue-800">{copyMessage}</p>}
 
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {cards.map(({ label, value, icon: Icon }) => (
@@ -418,6 +468,7 @@ export default function AdminDashboard() {
                   </div>
                   <p className="mt-1 text-sm text-slate-500">{shop.shopId} · {shop.ownerName || "Owner missing"}</p>
                   <p className="mt-1 text-sm text-slate-600">{shop.orderCount} orders · {formatBytes(shop.storageUsedBytes)} / {formatBytes(shop.storageLimitBytes)}</p>
+                  <p className="mt-1 text-sm font-semibold text-emerald-700">{shop.completedOrderCount ?? 0} completed orders</p>
                   <p className="mt-1 text-xs text-slate-500">
                     Registered {shop.registeredAt ? new Date(shop.registeredAt).toLocaleDateString() : "—"}
                     {shop.ownerMustChangePassword ? " · Owner password change required" : ""}
@@ -428,6 +479,13 @@ export default function AdminDashboard() {
                   <a href={shop.customerUrl} target="_blank" rel="noreferrer" className="mt-1 block break-all text-sm font-medium text-blue-700 underline">
                     {shop.customerUrl}
                   </a>
+                  <button
+                    type="button"
+                    onClick={() => copyShopUrl(shop.customerUrl)}
+                    className="mt-2 inline-flex items-center gap-2 rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold"
+                  >
+                    <Copy size={14} /> Copy URL
+                  </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <button

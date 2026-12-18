@@ -59,9 +59,32 @@ function probe(url, timeout = 750) {
   });
 }
 
+function probeBackend(timeout = 750) {
+  return new Promise((resolve) => {
+    const request = http.get("http://localhost:5000/api/health", (response) => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk) => { body += chunk; });
+      response.on("end", () => {
+        try {
+          const health = JSON.parse(body);
+          resolve(response.statusCode === 200 && health.database === "connected");
+        } catch {
+          resolve(false);
+        }
+      });
+    });
+    request.setTimeout(timeout, () => {
+      request.destroy();
+      resolve(false);
+    });
+    request.on("error", () => resolve(false));
+  });
+}
+
 async function main() {
-  const backend = await probe("http://127.0.0.1:5000/api/health");
-  const frontend = await probe("http://127.0.0.1:5173/");
+  const backend = await probeBackend();
+  const frontend = await probe("http://localhost:5173/");
 
   if (backend && frontend) {
     console.log("SmartPrinter is already running on ports 5000 and 5173.");

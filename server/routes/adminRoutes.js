@@ -4,6 +4,7 @@ import { createAdminSessionMiddleware } from "../config/adminSession.js";
 import { requireAdministrator } from "../middleware/adminAuthMiddleware.js";
 import { adminLogin, adminLogout, adminMe, changeAdministratorPassword } from "../controllers/adminAuthController.js";
 import { dashboard, editShop, listShops, registerShop, resetOwnerPassword, setShopStatus, shopQr } from "../controllers/adminController.js";
+import { CLIENT_ORIGIN } from "../config/clientOrigin.js";
 
 const router = express.Router();
 const wrap = (fn) => (req, res, next) =>
@@ -13,8 +14,7 @@ let session;
 router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   if (req.method === "POST" &&
-      (!process.env.CLIENT_URL ||
-       req.get("Origin") !== process.env.CLIENT_URL ||
+      (req.get("Origin") !== CLIENT_ORIGIN ||
        !req.is("application/json"))) {
     return res.status(403).json({ message: "Open the administrator portal at the configured client URL." });
   }

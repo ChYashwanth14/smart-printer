@@ -13,7 +13,7 @@ import { getCurrentOwner, logout } from "../controllers/authController.js";
 const now = new Date("2026-12-17T10:00:00.000Z");
 
 test("completion expiry is exactly 48 hours and cancellation closes access immediately", () => {
-  const completed = decide({ action: "complete", orderStatus: "ready", paymentStatus: "pending" }, now);
+  const completed = decide({ action: "complete", orderStatus: "ready", paymentStatus: "received" }, now);
   assert.equal(completed.completedAt, now);
   assert.equal(completed.expiresAt.getTime() - now.getTime(), 48 * 60 * 60 * 1000);
 
@@ -28,7 +28,10 @@ test("payment status is independent of order status transitions", () => {
   assert.equal(printed.orderStatus, "printing");
   assert.equal(printed.paymentStatus, undefined);
 
-  assert.equal(decide({ action: "pay", orderStatus: "completed", paymentStatus: "pending" }, now).paymentStatus, "received");
+  const laterPayment = decide({ action: "pay", orderStatus: "completed", paymentStatus: "pending" }, now);
+  assert.equal(laterPayment.paymentStatus, "received");
+  assert.equal(laterPayment.paidAt, now);
+  assert.equal(decide({ action: "pay", orderStatus: "completed", paymentStatus: "received" }, now), null);
   assert.equal(decide({ action: "pay", orderStatus: "cancelled", paymentStatus: "pending" }, now), null);
 });
 

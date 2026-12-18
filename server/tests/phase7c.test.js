@@ -13,7 +13,7 @@ test("completion retention uses the shop retention setting", async () => {
   const { decide } = await import("../controllers/ownerQueue.js");
   const now = new Date("2026-12-18T08:00:00.000Z");
   const result = decide(
-    { action: "complete", orderStatus: "ready", paymentStatus: "pending" },
+    { action: "complete_pending", orderStatus: "ready", paymentStatus: "pending" },
     now,
     96
   );

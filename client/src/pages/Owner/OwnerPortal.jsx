@@ -29,20 +29,36 @@ export default function OwnerPortal(){
   useEffect(()=>{
     if(login) return;
     const controller=new AbortController();
-    fetch("/api/auth/me",{cache:"no-store",signal:controller.signal})
-      .then(async response=>{const data=await response.json().catch(()=>null);if(response.ok&&data)setMustChangePassword(Boolean(data.mustChangePassword));})
-      .catch(()=>{});
-    return ()=>controller.abort();
-  },[login]);
+    async function checkSession(){
+      try{
+        const response=await fetch("/api/auth/me",{cache:"no-store",signal:controller.signal});
+        const data=await response.json().catch(()=>null);
+        if([401,403].includes(response.status)){
+          go("/owner/login",{replace:true});
+          return;
+        }
+        if(response.ok&&data)setMustChangePassword(Boolean(data.mustChangePassword));
+      }catch(error){
+        if(error.name!=="AbortError") setError("Connection lost. Reconnect before continuing.");
+      }
+    }
+    checkSession();
+    const interval=setInterval(()=>{if(!document.hidden)checkSession();},30000);
+    function visible(){if(!document.hidden)checkSession();}
+    document.addEventListener("visibilitychange",visible);
+    return ()=>{controller.abort();clearInterval(interval);document.removeEventListener("visibilitychange",visible);};
+  },[login,go]);
 
   async function submit(event){
     event.preventDefault();
     if(busy) return;
+    const form=event.currentTarget;
     setBusy(true); setError("");
     try {
-      const body=login ? Object.fromEntries(new FormData(event.currentTarget)) : {};
+      const body=login ? Object.fromEntries(new FormData(form)) : {};
       await api(login?"login":"logout",body);
       setShow(false);
+      if(login) form.reset();
       go(login?"/owner/dashboard":"/owner/login",{replace:true});
     } catch(e){ setError(e.message); }
     finally {setBusy(false);}
@@ -51,6 +67,7 @@ export default function OwnerPortal(){
   async function changePassword(event){
     event.preventDefault();
     if(busy)return;
+    const form=event.currentTarget;
     setBusy(true);setError("");setPasswordMessage("");
     try{
       const body=Object.fromEntries(new FormData(event.currentTarget));
@@ -58,7 +75,17 @@ export default function OwnerPortal(){
       const data=await api("password/change",body);
       setPasswordMessage(data.message||"Password changed successfully.");
       setMustChangePassword(false);
-    }catch(e){setError(e.message);}
+      setAccountOpen(false);
+      setShow(false);
+      form.reset();
+    }catch(e){
+      if([401,403].includes(e.status)){
+        setAccountOpen(false);
+        setShow(false);
+        form.reset();
+        go("/owner/login",{replace:true});
+      }else setError(e.message);
+    }
     finally{setBusy(false);}
   }
 

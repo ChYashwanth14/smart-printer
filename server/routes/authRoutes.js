@@ -5,14 +5,16 @@ import { rateLimit } from "express-rate-limit";
 import {createSessionMiddleware} from "../config/session.js";
 import {login,logout,getCurrentOwner,changeOwnerPassword} from "../controllers/authController.js";
 import {requireShopOwner} from "../middleware/authMiddleware.js";
+import { shopReport } from "../controllers/reportController.js";
+import { CLIENT_ORIGIN } from "../config/clientOrigin.js";
 
 const router = express.Router();
 const wrap = fn => (req,res,next) => Promise.resolve(fn(req,res,next)).catch(next);
 let session;
 router.use((req,res,next)=>{
   res.set("Cache-Control","no-store");
-  if (["POST","DELETE"].includes(req.method) && (!process.env.CLIENT_URL ||
-      req.get("Origin") !== process.env.CLIENT_URL || !req.is("application/json")))
+  if (["POST","DELETE"].includes(req.method) &&
+      (req.get("Origin") !== CLIENT_ORIGIN || !req.is("application/json")))
     return res.status(403).json({message:"Open the portal at the configured client URL."});
   // Initialize once on first request, after the backend connects to Atlas.
   session ??= createSessionMiddleware();
@@ -31,6 +33,7 @@ router.post("/logout",wrap(logout));
 router.post("/password/change",passwordLimiter,wrap(requireShopOwner),express.json({limit:"4kb"}),wrap(changeOwnerPassword));
 router.get("/me",wrap(requireShopOwner),getCurrentOwner);
 router.get("/orders",wrap(requireShopOwner),wrap(queue));
+router.get("/orders/report",wrap(requireShopOwner),wrap(shopReport));
 router.post("/orders/:orderId/change",wrap(requireShopOwner),express.json({limit:"4kb"}),wrap(change));
 router.get("/orders/:orderId/files",wrap(requireShopOwner),wrap(details));
 router.get("/orders/:orderId/files/:index",wrap(requireShopOwner),wrap(download));

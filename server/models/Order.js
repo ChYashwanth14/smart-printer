@@ -22,6 +22,8 @@ const orderSchema = new Schema({
   requestId: { type: String, required: true },
   fingerprint: { type: String, required: true },
   trackingHash: { type: String, select: false, unique: true, sparse: true },
+  dailyToken: { type: Number, min: 1, default: null },
+  dailyTokenDate: { type: String, default: null, match: /^\d{4}-\d{2}-\d{2}$/ },
   customerFolderName: { type: String, trim: true, maxlength: 80, default: "" },
   files: {
     type: [orderFile],
@@ -35,6 +37,7 @@ const orderSchema = new Schema({
     default: "uploading",
   },
   paymentStatus: { type: String, enum: ["pending", "received"], default: "pending" },
+  receivedAt: { type: Date, default: null },
   printingAt: Date, readyAt: Date, cancelledAt: Date, paidAt: Date,
   completedAt: { type: Date, default: null },
   expiresAt: { type: Date, default: null },
@@ -42,5 +45,7 @@ const orderSchema = new Schema({
 
 orderSchema.index({ shop: 1, requestId: 1 }, { unique: true });
 orderSchema.index({ shop: 1, orderStatus: 1, createdAt: -1 });
+orderSchema.index({ shop: 1, dailyTokenDate: 1, dailyToken: 1 }, { unique: true, sparse: true });
+orderSchema.index({ shop: 1, receivedAt: -1 });
 
 export default mongoose.model("Order", orderSchema);

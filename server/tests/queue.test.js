@@ -12,14 +12,24 @@ test("Only the expected sequence is allowed",()=>{
 });
 test("Completion sets exactly 48 hours and preserves payment",()=>{
  for(const payment of ["pending","received"]){
-  const result=apply("complete","ready",payment);
+  const action=payment==="pending"?"complete_pending":"complete";
+  const result=apply(action,"ready",payment);
   assert.equal(result.expiresAt-now,172800000);
   assert.equal(result.completedAt,now);
-  assert.equal(result.paymentStatus,undefined);
+  assert.equal(result.paymentStatus,payment==="pending"?"pending":undefined);
  }
 });
+test("printing and legacy ready orders can complete directly",()=>{
+ assert.equal(apply("complete","printing","received").orderStatus,"completed");
+ assert.equal(apply("complete","ready","received").orderStatus,"completed");
+ assert.equal(apply("complete_pending","printing","pending").paymentStatus,"pending");
+ assert.equal(apply("complete_paid","printing","pending").paymentStatus,"received");
+});
 test("Payment changes independently and once",()=>{
- assert.equal(apply("pay","completed").paymentStatus,"received");
+ const laterPayment=apply("pay","completed","pending");
+ assert.equal(laterPayment.paymentStatus,"received");
+ assert.equal(laterPayment.paidAt,now);
+ assert.equal(apply("pay","completed","received"),null);
  assert.equal(apply("pay","new").orderStatus,undefined);
  assert.equal(apply("pay","new","received"),null);
 });

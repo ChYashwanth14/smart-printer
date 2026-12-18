@@ -31,16 +31,19 @@ export default function AdminPortal() {
   async function authenticate(event) {
     event.preventDefault();
     if (busy) return;
+    const form = event.currentTarget;
     setBusy(true);
     setError("");
     try {
       if (login) {
-        const form = new FormData(event.currentTarget);
+        const formData = new FormData(form);
         await adminRequest("/login", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(Object.fromEntries(form)),
+          body: JSON.stringify(Object.fromEntries(formData)),
         });
+        form.reset();
+        setShow(false);
         navigate("/admin/dashboard", { replace: true });
       } else {
         await adminRequest("/logout", { method: "POST" });
